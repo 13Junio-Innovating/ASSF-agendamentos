@@ -2,119 +2,117 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Painel Administrativo - Surf sem Fronteira</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Painel administrativo | Surf sem Fronteiras</title>
+  <meta name="theme-color" content="#092150">
+  <link rel="icon" type="image/png" href="img/simbolo.png">
+  <link rel="preload" href="fonts/atkinson-hyperlegible-next.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+  <script src="prefs.js"></script>
 </head>
 <body>
-  <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
-    <div class="container">
-      <a class="navbar-brand" href="index.html">
-        <img src="img/logo.png" alt="Surf sem Fronteira" class="navbar-logo" onerror="this.style.display='none'">
-        Surf sem Fronteira - Admin
-      </a>
-      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
-        <span class="navbar-toggler-icon"></span>
-      </button>
-      <div class="collapse navbar-collapse" id="navbarNav">
-        <ul class="navbar-nav ms-auto">
-          <li class="nav-item">
-            <span class="nav-link">
-              <i class="fas fa-user me-1"></i>
-              Bem-vindo(a), <span id="adminUsername">Admin</span>
-            </span>
-          </li>
-          <li class="nav-item">
-            <a class="nav-link" href="#" onclick="logout()">
-              <i class="fas fa-sign-out-alt me-1"></i>
-              Sair
-            </a>
-          </li>
-        </ul>
-      </div>
+  <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+
+  <header class="topbar wide">
+    <a class="brand" href="index.html" aria-label="Surf sem Fronteiras, voltar ao site">
+      <img src="img/simbolo.png" alt="" width="48" height="48">
+      <span>Surf sem Fronteiras</span>
+    </a>
+    <div class="prefs" role="group" aria-label="Acessibilidade">
+      <button type="button" data-pref="contrast" aria-pressed="false">Alto contraste</button>
+      <button type="button" data-pref="smaller" aria-label="A−, diminuir texto">A−</button>
+      <button type="button" data-pref="larger" aria-label="A+, aumentar texto">A+</button>
     </div>
-  </nav>
+    <p class="hidden" id="prefStatus" role="status"></p>
+  </header>
 
-  <div class="container mt-4">
-    <div class="alert alert-warning d-none" id="adminMessage" role="alert"></div>
-  </div>
+  <main id="conteudo" tabindex="-1">
+    <p class="wrap login" id="loading" role="status">Carregando…</p>
 
-  <div class="container my-5 d-none" id="adminContent">
-    <div class="row mb-4">
-      <div class="col">
-        <div class="card">
-          <div class="card-body">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-              <h5 class="card-title mb-0">Filtros</h5>
-              <button class="btn btn-success" onclick="exportToExcel()">
-                <i class="fas fa-file-excel me-1"></i>
-                Exportar para Excel
-              </button>
-            </div>
-            <div class="row">
-              <div class="col-md-3">
-                <select class="form-select" id="filterModalidade">
-                  <option value="">Todas as modalidades</option>
-                  <option value="instrutor">Instrutor</option>
-                  <option value="aluno">Aluno</option>
-                  <option value="berolas">Berolas</option>
-                </select>
-              </div>
-              <div class="col-md-3">
-                <select class="form-select" id="filterStatus">
-                  <option value="">Todos os status</option>
-                  <option value="Pendente">Pendente</option>
-                  <option value="Confirmado">Confirmado</option>
-                  <option value="Cancelado">Cancelado</option>
-                </select>
-              </div>
-              <div class="col-md-3">
-                <input type="date" class="form-control" id="filterData">
-              </div>
-              <div class="col-md-3">
-                <button class="btn btn-primary w-100" onclick="applyFilters()">
-                  <i class="fas fa-filter me-1"></i>
-                  Filtrar
-                </button>
-              </div>
-            </div>
-          </div>
+    <section class="wrap login" id="loginView" aria-labelledby="loginTitle" hidden>
+      <h1 id="loginTitle">Área administrativa</h1>
+      <p class="lead">Acesso da equipe da associação.</p>
+      <form id="loginForm" novalidate>
+        <div class="field">
+          <label for="loginEmail">E-mail</label>
+          <input type="email" id="loginEmail" autocomplete="username" required>
+        </div>
+        <div class="field">
+          <label for="password">Senha</label>
+          <input type="password" id="password" autocomplete="current-password" required>
+          <label class="show"><input type="checkbox" id="showPassword"> Mostrar senha</label>
+        </div>
+        <p class="alert" id="loginError" role="alert" hidden></p>
+        <button class="button" type="submit" id="loginButton">Entrar</button>
+      </form>
+    </section>
+
+    <section class="wrap panel" id="panelView" aria-labelledby="panelTitle" hidden>
+      <div class="panelhead">
+        <h1 id="panelTitle" tabindex="-1">Agendamentos</h1>
+        <div class="actions">
+          <button type="button" class="plain" id="refreshButton">Atualizar</button>
+          <button type="button" class="plain" id="exportButton">Baixar planilha</button>
+          <button type="button" class="plain" id="logoutButton">Sair</button>
         </div>
       </div>
-    </div>
+      <p class="counts" id="counts"></p>
 
-    <div class="card">
-      <div class="card-body">
-        <h5 class="card-title">Agendamentos</h5>
-        <div class="table-responsive">
-          <table class="table table-hover">
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Modalidade</th>
-                <th>Nome</th>
-                <th>Email</th>
-                <th>Telefone</th>
-                <th>Data</th>
-                <th>Horário</th>
-                <th>Status</th>
-                <th>Ações</th>
-              </tr>
-            </thead>
-            <tbody id="scheduleTableBody">
-              <!-- Preenchido via JavaScript -->
-            </tbody>
-          </table>
+      <div class="filters" role="search" aria-label="Filtrar agendamentos">
+        <div class="field">
+          <label for="filterPeriod">Período</label>
+          <select id="filterPeriod">
+            <option value="proximos">De hoje em diante</option>
+            <option value="hoje">Hoje</option>
+            <option value="passados">Dias anteriores</option>
+            <option value="todos">Todos</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="filterDate">Dia específico</label>
+          <input type="date" id="filterDate">
+        </div>
+        <div class="field">
+          <label for="filterRole">Participação</label>
+          <select id="filterRole">
+            <option value="">Todas</option>
+            <option value="aluno">Aluno</option>
+            <option value="instrutor">Instrutor</option>
+            <option value="berolas">Berola</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="filterStatus">Situação</label>
+          <select id="filterStatus">
+            <option value="">Todas</option>
+            <option>Pendente</option>
+            <option>Confirmado</option>
+            <option>Cancelado</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="filterText">Buscar</label>
+          <input type="search" id="filterText" placeholder="Nome ou contato">
         </div>
       </div>
-    </div>
-  </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"
-          integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
+      <p class="result" id="resultCount" role="status"></p>
+      <p class="alert" id="panelError" role="alert" hidden></p>
+      <div id="agenda"></div>
+    </section>
+  </main>
+
+  <dialog id="deleteDialog" aria-labelledby="deleteTitle" aria-describedby="deleteText">
+    <h2 id="deleteTitle">Excluir agendamento?</h2>
+    <p id="deleteText"></p>
+    <form method="dialog" class="actions">
+      <button class="plain" value="cancel" autofocus>Manter</button>
+      <button class="plain danger" value="delete">Excluir</button>
+    </form>
+  </dialog>
+
+  <script src="vendor/supabase-js-2.121.0.js"></script>
   <script src="config.js"></script>
   <script src="admin.js"></script>
 </body>

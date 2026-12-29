@@ -1,203 +1,311 @@
-let schedules = [];
-let filters = { modalidade: '', status: '', data: '' };
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+const $ = id => document.getElementById(id);
 
+const ROLES = { aluno: 'Aluno', instrutor: 'Instrutor', berolas: 'Berola' };
+const STATUSES = ['Pendente', 'Confirmado', 'Cancelado'];
 const PAGE_SIZE = 1000;
+let schedules = [];
 
-function showMessage(text) {
-  const box = document.getElementById('adminMessage');
-  box.textContent = text;
-  box.classList.toggle('d-none', !text);
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children); // textos entram como texto, nunca como código
+  return node;
 }
 
-// Só libera a tela para administradores. Quem protege os dados é o banco.
-async function checkAuth() {
-  if (!db) {
-    showMessage('O sistema ainda não está configurado ou não carregou. Recarregue a página.');
-    return false;
-  }
-  const { data: { session } } = await db.auth.getSession();
-  if (!session) {
-    window.location.replace('index.html');
-    return false;
-  }
-  if (!(await isAdmin(session.user.id))) {
+function showView(id) {
+  ['loading', 'loginView', 'panelView'].forEach(view => { $(view).hidden = view !== id; });
+}
+
+function showMessage(id, message) {
+  $(id).hidden = !message;
+  $(id).textContent = message;
+}
+
+const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+const shortDate = day => day.split('-').reverse().join('/');
+const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+const longDate = day => new Date(`${day}T12:00:00Z`).toLocaleDateString('pt-BR', {
+  weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'
+});
+
+// Acesso. Esconder a tela é só conforto: quem protege os dados são as regras do banco.
+async function isAdmin(userId) {
+  const { data, error } = await db.from('admins').select('user_id').eq('user_id', userId).maybeSingle();
+  if (error) throw error;
+  return Boolean(data);
+}
+
+function openLogin(message = '') {
+  schedules = [];
+  $('agenda').replaceChildren();
+  showView('loginView');
+  showMessage('loginError', message);
+}
+
+async function openPanel(user) {
+  if (!(await isAdmin(user.id))) {
     await db.auth.signOut({ scope: 'local' });
-    window.location.replace('index.html');
-    return false;
+    openLogin('Esta conta não tem acesso administrativo.');
+    return;
   }
-  document.getElementById('adminUsername').textContent = session.user.email;
-  return true;
+  showView('panelView');
+  $('panelTitle').focus();
+  await loadSchedules();
 }
 
-async function logout() {
-  if (db) await db.auth.signOut({ scope: 'local' });
-  window.location.href = 'index.html';
+async function login(event) {
+  event.preventDefault();
+  const email = $('loginEmail').value.trim();
+  const password = $('password').value;
+  if (!email || !password) {
+    showMessage('loginError', 'Preencha o e-mail e a senha.');
+    $(email ? 'password' : 'loginEmail').focus();
+    return;
+  }
+
+  showMessage('loginError', '');
+  $('loginButton').disabled = true;
+  try {
+    const { data, error } = await db.auth.signInWithPassword({ email, password });
+    if (error) {
+      showMessage('loginError', {
+        invalid_credentials: 'E-mail ou senha incorretos.',
+        over_request_rate_limit: 'Muitas tentativas. Espere alguns minutos e tente de novo.'
+      }[error.code] || 'Não foi possível entrar agora. Verifique sua internet e tente de novo.');
+      return;
+    }
+    $('loginForm').reset();
+    $('password').type = 'password';
+    await openPanel(data.user);
+  } catch (error) {
+    console.error(error);
+    openLogin('Não foi possível entrar agora. Verifique sua internet e tente de novo.');
+  } finally {
+    $('loginButton').disabled = false;
+  }
 }
 
+// Dados
 async function fetchSchedules() {
   const all = [];
   for (;;) {
-    const { data, error } = await db.from('agendamentos')
-      .select('*')
-      .order('data', { ascending: false })
-      .order('horario')
-      .order('id')
+    const { data, error } = await db.from('agendamentos').select('*')
+      .order('data').order('horario').order('id')
       .range(all.length, all.length + PAGE_SIZE - 1);
     if (error) throw error;
-    all.push(...data);
+    all.push(...data.map(row => ({ ...row, horario: row.horario.slice(0, 5) })));
     if (data.length < PAGE_SIZE) return all;
   }
 }
 
 async function loadSchedules() {
+  $('refreshButton').disabled = true;
   try {
     schedules = await fetchSchedules();
-    showMessage('');
-    renderSchedules();
+    showMessage('panelError', '');
+    render();
   } catch (error) {
     console.error(error);
-    showMessage('Não foi possível carregar os agendamentos. Recarregue a página ou entre novamente.');
+    showMessage('panelError', 'Não foi possível carregar os agendamentos. Toque em Atualizar para tentar de novo.');
+  } finally {
+    $('refreshButton').disabled = false;
   }
 }
 
-function applyFilters() {
-  filters = {
-    modalidade: document.getElementById('filterModalidade').value,
-    status: document.getElementById('filterStatus').value,
-    data: document.getElementById('filterData').value
-  };
-  renderSchedules();
+const simplify = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+function visibleSchedules() {
+  const now = today();
+  const day = $('filterDate').value;
+  const period = $('filterPeriod').value;
+  const role = $('filterRole').value;
+  const status = $('filterStatus').value;
+  const text = simplify($('filterText').value.trim());
+  const digits = /^[\d\s()+.-]+$/.test(text) ? text.replace(/\D/g, '') : '';
+
+  const inPeriod = {
+    proximos: s => s.data >= now,
+    hoje: s => s.data === now,
+    passados: s => s.data < now,
+    todos: () => true
+  }[period];
+
+  return schedules.filter(s =>
+    (day ? s.data === day : inPeriod(s))
+    && (!role || s.modalidade === role)
+    && (!status || s.status === status)
+    && (!text || simplify(`${s.nome} ${s.email}`).includes(text)
+      || (digits && s.telefone.replace(/\D/g, '').includes(digits))));
 }
 
-function renderSchedules() {
-  const tableBody = document.getElementById('scheduleTableBody');
-  const visible = schedules.filter(s =>
-    Object.entries(filters).every(([field, value]) => !value || s[field] === value));
+function groupBy(list, key) {
+  const groups = new Map();
+  list.forEach(item => groups.set(item[key], [...(groups.get(item[key]) || []), item]));
+  return groups;
+}
+
+// Tela
+function render() {
+  const now = today();
+  const upcoming = schedules.filter(s => s.data >= now);
+  const count = status => upcoming.filter(s => s.status === status).length;
+  $('counts').replaceChildren(
+    'De hoje em diante: ',
+    el('strong', { textContent: plural(count('Pendente'), 'pendente', 'pendentes') }), ' e ',
+    el('strong', { textContent: plural(count('Confirmado'), 'confirmado', 'confirmados') }), '.');
+
+  const visible = visibleSchedules();
+  $('filterPeriod').disabled = Boolean($('filterDate').value);
+  $('exportButton').disabled = visible.length === 0;
+  $('resultCount').textContent = `Mostrando ${plural(visible.length, 'agendamento', 'agendamentos')}.`;
 
   if (visible.length === 0) {
-    tableBody.innerHTML = '<tr><td colspan="9" class="text-center">Nenhum agendamento encontrado</td></tr>';
+    $('agenda').replaceChildren(el('p', {
+      className: 'empty',
+      textContent: schedules.length === 0
+        ? 'Ainda não há agendamentos. Eles aparecem aqui assim que alguém enviar o formulário.'
+        : 'Nenhum agendamento com esses filtros.'
+    }));
     return;
   }
 
-  tableBody.replaceChildren(...visible.map(createRow));
+  const days = groupBy(visible, 'data');
+  $('agenda').replaceChildren(...[...days].map(([day, list]) => {
+    const slots = groupBy(list, 'horario');
+    return el('section', { className: 'day' },
+      el('h2', { textContent: longDate(day) }),
+      ...[...slots].map(([time, people]) => el('div', { className: 'slot' },
+        el('h3', {}, time, el('span', {
+          textContent: plural(people.filter(p => p.status !== 'Cancelado').length, 'pessoa', 'pessoas')
+        })),
+        el('ul', {}, ...people.map(createPerson)))));
+  }));
 }
 
-// Usa textContent para que nada digitado no formulário seja executado como código.
-function createRow(schedule) {
-  const row = document.createElement('tr');
-  [
-    schedule.id,
-    schedule.modalidade,
-    schedule.nome,
-    schedule.email,
-    schedule.telefone,
-    formatDate(schedule.data),
-    formatTime(schedule.horario)
-  ].forEach(value => {
-    row.insertCell().textContent = value;
-  });
+function whatsappLink(phone) {
+  const digits = phone.replace(/\D/g, '');
+  return `https://wa.me/${phone.startsWith('+') || digits.length > 11 ? digits : `55${digits}`}`;
+}
 
-  const select = document.createElement('select');
-  select.className = 'form-select form-select-sm w-auto status-select';
-  select.setAttribute('aria-label', `Status do agendamento de ${schedule.nome}`);
-  ['Pendente', 'Confirmado', 'Cancelado'].forEach(status => select.add(new Option(status, status)));
-  select.value = schedule.status;
+function createPerson(schedule) {
+  const { nome, email, telefone, modalidade, tipo_deficiencia: deficiencia, status } = schedule;
+
+  const select = el('select', {}, ...STATUSES.map(option => el('option', { textContent: option })));
+  select.value = status;
+  select.dataset.status = status;
+  select.dataset.id = schedule.id;
+  select.setAttribute('aria-label', `Situação de ${nome}`);
   select.addEventListener('change', () => updateStatus(schedule, select));
-  row.insertCell().append(select);
 
-  const button = document.createElement('button');
-  button.className = 'btn btn-danger btn-sm';
-  button.setAttribute('aria-label', `Excluir agendamento de ${schedule.nome}`);
-  button.innerHTML = '<i class="fas fa-trash" aria-hidden="true"></i>';
-  button.addEventListener('click', () => deleteSchedule(schedule, button));
-  row.insertCell().append(button);
+  const remove = el('button', { type: 'button', className: 'plain', textContent: 'Excluir' });
+  remove.setAttribute('aria-label', `Excluir agendamento de ${nome}`);
+  remove.addEventListener('click', () => deleteSchedule(schedule, remove));
 
-  return row;
+  return el('li', { className: status === 'Cancelado' ? 'person off' : 'person' },
+    el('div', { className: 'who' },
+      el('strong', { textContent: nome }),
+      ROLES[modalidade] + (deficiencia ? `, deficiência: ${deficiencia.toLowerCase()}` : '')),
+    el('div', { className: 'contact' },
+      el('a', { href: whatsappLink(telefone), target: '_blank', rel: 'noopener noreferrer', textContent: `WhatsApp ${telefone}` }),
+      el('a', { href: `mailto:${encodeURIComponent(email)}`, textContent: email })),
+    select, remove);
 }
 
 async function updateStatus(schedule, select) {
   select.disabled = true;
-  // O select() confirma que o banco realmente alterou a linha.
+  // O select('id') confirma que o banco realmente alterou a linha.
   const { data, error } = await db.from('agendamentos')
     .update({ status: select.value }).eq('id', schedule.id).select('id');
   select.disabled = false;
 
   if (error || data.length === 0) {
     select.value = schedule.status;
-    showMessage(error?.code === '23505'
-      ? 'Essa pessoa já tem outro agendamento ativo nesse mesmo horário.'
-      : 'Não foi possível alterar o status. Recarregue a página e tente novamente.');
+    showMessage('panelError', error?.code === '23505'
+      ? `${schedule.nome} já tem outro agendamento ativo nesse mesmo horário.`
+      : 'Não foi possível mudar a situação. Toque em Atualizar e tente de novo.');
     return;
   }
-  showMessage('');
+  showMessage('panelError', '');
   schedule.status = select.value;
-  renderSchedules();
+  render();
+  document.querySelector(`select[data-id="${schedule.id}"]`)?.focus();
+}
+
+function confirmDelete(schedule) {
+  const dialog = $('deleteDialog');
+  $('deleteText').textContent = `${schedule.nome}, ${shortDate(schedule.data)} às ${schedule.horario}. `
+    + 'Os dados serão apagados e não poderão ser recuperados.';
+  dialog.returnValue = '';
+  dialog.showModal();
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'delete'), { once: true });
+  });
 }
 
 async function deleteSchedule(schedule, button) {
-  if (!confirm(`Tem certeza que deseja excluir o agendamento de ${schedule.nome}?`)) return;
+  if (!(await confirmDelete(schedule))) return;
 
   button.disabled = true;
   const { data, error } = await db.from('agendamentos').delete().eq('id', schedule.id).select('id');
   if (error || data.length === 0) {
     button.disabled = false;
-    showMessage('Não foi possível excluir. Recarregue a página e tente novamente.');
+    showMessage('panelError', 'Não foi possível excluir. Toque em Atualizar e tente de novo.');
     return;
   }
-  showMessage('');
-  schedules = schedules.filter(s => s.id !== schedule.id);
-  renderSchedules();
+  showMessage('panelError', '');
+  schedules = schedules.filter(s => s !== schedule);
+  render();
+  $('panelTitle').focus();
 }
 
-// A data vem como AAAA-MM-DD. new Date() a leria em UTC e mostraria o dia anterior no Brasil.
-function formatDate(dateString) {
-  return dateString.split('-').reverse().join('/');
-}
-
-function formatTime(time) {
-  return time.slice(0, 5);
-}
-
-function excelCell(value) {
+// Planilha: CSV com ponto e vírgula, que o Excel em português abre direto em colunas.
+function csvCell(value) {
   let text = String(value);
-  // Impede que o Excel execute como fórmula algo digitado no formulário.
-  if (/^[=+\-@\t\r]/.test(text) && !/^\+?[\d\s().-]+$/.test(text)) text = `'${text}`;
-  const cell = document.createElement('td');
-  cell.textContent = text;
-  return `<td style="mso-number-format:'\\@'">${cell.innerHTML}</td>`;
+  // O apóstrofo impede que o Excel execute como fórmula algo digitado no formulário.
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replaceAll('"', '""')}"`;
 }
 
-// Exporta todos os agendamentos para Excel (.xls)
-function exportToExcel() {
-  const headers = ['ID', 'Modalidade', 'Nome', 'Email', 'Telefone', 'Tipo de Deficiência',
-    'Data', 'Horário', 'Status', 'Data de Criação'];
-  const rows = schedules.map(s => [
-    s.id, s.modalidade, s.nome, s.email, s.telefone, s.tipo_deficiencia || 'N/A',
-    formatDate(s.data), formatTime(s.horario), s.status, new Date(s.criado_em).toLocaleString('pt-BR')
-  ]);
-
-  const excelContent = "<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:x='urn:schemas-microsoft-com:office:excel'>"
-    + "<head><meta charset='UTF-8'></head><body><table border='1'>"
-    + `<tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr>`
-    + rows.map(row => `<tr>${row.map(excelCell).join('')}</tr>`).join('')
-    + '</table></body></html>';
-
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([excelContent], { type: 'application/vnd.ms-excel' }));
-  link.download = 'agendamentos.xls';
-  document.body.appendChild(link);
+function exportCsv() {
+  const rows = [
+    ['Dia', 'Horário', 'Nome', 'Participação', 'Tipo de deficiência', 'Telefone', 'E-mail', 'Situação', 'Enviado em'],
+    ...visibleSchedules().map(s => [
+      shortDate(s.data), s.horario, s.nome, ROLES[s.modalidade], s.tipo_deficiencia || '',
+      s.telefone.replace(/^\+/, ''), s.email, s.status,
+      new Date(s.criado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }).replace(',', '')
+    ])
+  ];
+  const csv = `\uFEFF${rows.map(row => row.map(csvCell).join(';')).join('\r\n')}\r\n`;
+  const link = el('a', {
+    href: URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })),
+    download: `agendamentos-${today()}.csv`
+  });
   link.click();
-  link.remove();
-  URL.revokeObjectURL(link.href);
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
-document.addEventListener('DOMContentLoaded', async () => {
+$('loginForm').addEventListener('submit', login);
+$('showPassword').addEventListener('change', event => {
+  $('password').type = event.target.checked ? 'text' : 'password';
+});
+$('refreshButton').addEventListener('click', loadSchedules);
+$('exportButton').addEventListener('click', exportCsv);
+$('logoutButton').addEventListener('click', () => db.auth.signOut({ scope: 'local' }));
+['filterPeriod', 'filterDate', 'filterRole', 'filterStatus', 'filterText'].forEach(id =>
+  $(id).addEventListener('input', render));
+
+// Sair, ou a sessão expirar, volta para o login.
+db.auth.onAuthStateChange(event => {
+  if (event === 'SIGNED_OUT' && !$('panelView').hidden) openLogin();
+});
+
+(async () => {
   try {
-    if (!(await checkAuth())) return;
-    document.getElementById('adminContent').classList.remove('d-none');
-    await loadSchedules();
+    const { data: { session } } = await db.auth.getSession();
+    if (session) await openPanel(session.user);
+    else openLogin();
   } catch (error) {
     console.error(error);
-    showMessage('Não foi possível verificar seu acesso. Verifique a internet e recarregue a página.');
+    openLogin('Não foi possível verificar seu acesso. Verifique sua internet e entre de novo.');
   }
-});
+})();

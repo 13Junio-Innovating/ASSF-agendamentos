@@ -1,209 +1,210 @@
-// Função para mostrar o modal de agendamento
-function showScheduleModal(type) {
-  document.getElementById('modalidade').value = type;
-  const disabilityField = document.getElementById('disabilityField');
-  
-  // Show/hide disability field based on modality
-  if (type === 'aluno') {
-    disabilityField.style.display = 'block';
-  } else {
-    disabilityField.style.display = 'none';
-  }
-  
-  document.getElementById('data').min = todayInBrazil();
-  showError('scheduleError', '');
-  clearInvalidFields(document.getElementById('scheduleForm'));
+const form = document.getElementById('scheduleForm');
+const fields = form.elements;
+const DATA_LONGA = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
 
-  bootstrap.Modal.getOrCreateInstance(document.getElementById('scheduleModal')).show();
+// Dia (AAAA-MM-DD) e hora (HH:MM) atuais no Brasil, onde quer que a pessoa esteja.
+function nowInBrazil() {
+  const [day, time] = new Date().toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' }).split(' ');
+  return { day, time: time.slice(0, 5) };
 }
 
-// Função para mostrar o modal de login
-function showLoginModal() {
-  showError('loginError', '');
-  bootstrap.Modal.getOrCreateInstance(document.getElementById('loginModal')).show();
+function addDays(day, amount) {
+  const date = new Date(`${day}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + amount);
+  return date.toISOString().slice(0, 10);
 }
 
-// Data de hoje no Brasil, no formato AAAA-MM-DD
-function todayInBrazil() {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit'
-  }).format(new Date());
+function longDate(day) {
+  return new Date(`${day}T12:00:00Z`).toLocaleDateString('pt-BR', { ...DATA_LONGA, timeZone: 'UTC' });
 }
 
-// Mostra o erro na tela; por ter role="alert", o leitor de tela também o anuncia.
-function showError(id, message) {
-  const box = document.getElementById(id);
-  box.textContent = message;
-  box.classList.toggle('d-none', !message);
-  if (message) box.scrollIntoView({ block: 'nearest' });
+function formatPhone(value) {
+  const digits = value.replace(/\D/g, '');
+  const match = /^(\d{2})(\d{4,5})(\d{4})$/.exec(digits);
+  return match && !value.trim().startsWith('+') ? `(${match[1]}) ${match[2]}-${match[3]}` : value.trim();
 }
 
-const UNAVAILABLE = 'O sistema está indisponível no momento. Tente novamente mais tarde.';
+// Validação: cada função devolve a mensagem de erro, ou vazio quando está tudo certo.
+const rules = {
+  modalidade: () => fields.modalidade.value ? '' : 'Escolha como você vai participar.',
+  data: () => {
+    const { validity } = fields.data;
+    if (validity.badInput) return 'Essa data não existe. Confira o dia, o mês e o ano.';
+    if (validity.valueMissing) return 'Escolha o dia.';
+    if (validity.rangeUnderflow) return 'Esse dia já passou. Escolha outro.';
+    if (validity.rangeOverflow) return 'Escolha uma data nos próximos 12 meses.';
+    return '';
+  },
+  horario: () => fields.horario.value ? '' : 'Escolha um horário.',
+  nome: () => fields.nome.value.trim().length >= 2 ? '' : 'Escreva seu nome completo.',
+  telefone: () => {
+    const value = fields.telefone.value.trim();
+    if (!value) return 'Escreva seu telefone com DDD.';
+    const digits = value.replace(/\D/g, '').length;
+    return digits >= 10 && digits <= 15 && /^[0-9+() .-]{8,25}$/.test(value)
+      ? '' : 'Confira o telefone. Escreva o DDD e o número, como (13) 99999-9999.';
+  },
+  email: () => {
+    const value = fields.email.value.trim();
+    if (!value) return 'Escreva seu e-mail.';
+    return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value) && !fields.email.validity.typeMismatch
+      ? '' : 'Confira o e-mail. Ele deve ser como nome@email.com.';
+  },
+  consentimento: () => fields.consentimento.checked ? '' : 'Marque a autorização para poder agendar.'
+};
 
-async function login() {
-  const email = document.getElementById('loginEmail').value.trim();
-  const password = document.getElementById('password').value;
-  const button = document.getElementById('loginButton');
-
-  if (!db) return showError('loginError', UNAVAILABLE);
-  if (!email || !password) return showError('loginError', 'Preencha o email e a senha.');
-
-  showError('loginError', '');
-  button.disabled = true;
-  try {
-    const { data, error } = await db.auth.signInWithPassword({ email, password });
-    if (error) {
-      showError('loginError', error.code === 'invalid_credentials' ? 'Email ou senha inválidos.' : UNAVAILABLE);
-      return;
-    }
-    if (!(await isAdmin(data.user.id))) {
-      await db.auth.signOut({ scope: 'local' });
-      showError('loginError', 'Esta conta não tem acesso administrativo.');
-      return;
-    }
-    window.location.href = 'admin.html';
-  } catch (error) {
-    console.error(error);
-    showError('loginError', UNAVAILABLE);
-  } finally {
-    button.disabled = false;
-  }
+function check(name) {
+  const message = rules[name]();
+  document.getElementById(`${name}Error`).textContent = message;
+  const target = document.getElementById(name);
+  if (target) target.setAttribute('aria-invalid', Boolean(message));
+  else document.getElementById(`${name}Group`).classList.toggle('invalid', Boolean(message));
+  return !message;
 }
 
-// Accessibility Functions
-function toggleHighContrast() {
-  document.body.classList.toggle('high-contrast');
-  const stylesheet = document.getElementById('high-contrast-stylesheet');
-  stylesheet.disabled = !stylesheet.disabled;
-  
-  // Save preference
-  localStorage.setItem('highContrast', document.body.classList.contains('high-contrast'));
-  
-  // Announce change to screen readers
-  announceToScreenReader('Modo de alto contraste ' + 
-    (document.body.classList.contains('high-contrast') ? 'ativado' : 'desativado'));
-}
-
-function increaseFontSize() {
-  const elements = document.querySelectorAll('body, p, h1, h2, h3, h4, h5, h6, button, input, select, textarea');
-  elements.forEach(el => {
-    const currentSize = parseFloat(window.getComputedStyle(el).fontSize);
-    el.style.fontSize = (currentSize * 1.1) + 'px';
-  });
-  announceToScreenReader('Tamanho do texto aumentado');
-}
-
-function decreaseFontSize() {
-  const elements = document.querySelectorAll('body, p, h1, h2, h3, h4, h5, h6, button, input, select, textarea');
-  elements.forEach(el => {
-    const currentSize = parseFloat(window.getComputedStyle(el).fontSize);
-    el.style.fontSize = (currentSize * 0.9) + 'px';
-  });
-  announceToScreenReader('Tamanho do texto diminuído');
-}
-
-function announceToScreenReader(message) {
-  const announcement = document.createElement('div');
-  announcement.setAttribute('role', 'alert');
-  announcement.setAttribute('aria-live', 'polite');
-  announcement.classList.add('sr-only');
-  announcement.textContent = message;
-  document.body.appendChild(announcement);
-  setTimeout(() => announcement.remove(), 1000);
-}
-
-// Enhanced keyboard navigation
-document.addEventListener('keydown', function(e) {
-  if (e.key === 'Enter') {
-    if (e.target.classList.contains('hover-card')) {
-      e.target.click();
-    }
-  }
-  
-  if (e.key === 'Escape') {
-    const modals = document.querySelectorAll('.modal.show');
-    modals.forEach(modal => {
-      const modalInstance = bootstrap.Modal.getInstance(modal);
-      if (modalInstance) modalInstance.hide();
-    });
-  }
-});
-
-function clearInvalidFields(form) {
-  form.querySelectorAll('.is-invalid').forEach(field => {
-    field.classList.remove('is-invalid');
-    field.removeAttribute('aria-invalid');
-  });
-}
-
-function validateForm(form) {
-  clearInvalidFields(form);
-  const invalidFields = [...form.querySelectorAll('input:invalid, select:invalid')];
-  if (invalidFields.length === 0) return true;
-
-  invalidFields.forEach(field => {
-    field.classList.add('is-invalid');
-    field.setAttribute('aria-invalid', 'true');
-  });
-
-  const first = invalidFields[0];
-  const label = first.labels[0].textContent.trim();
-  showError('scheduleError', first.type === 'checkbox'
-    ? 'Para agendar, é preciso marcar a autorização de uso dos dados.'
-    : first.validity.valueMissing
-      ? `Preencha o campo ${label}.`
-      : first.validity.rangeUnderflow
-        ? 'Escolha uma data a partir de hoje.'
-        : `Confira o campo ${label}: o valor informado não é válido.`);
+function validateForm() {
+  const invalid = Object.keys(rules).filter(name => !check(name));
+  if (invalid.length === 0) return true;
+  const first = document.getElementById(invalid[0])
+    || document.querySelector(`[name="${invalid[0]}"]:not(:disabled)`)
+    || fields.data;
   first.focus();
   return false;
 }
 
-function scheduleErrorMessage(error) {
+function showFormError(message) {
+  const box = document.getElementById('formError');
+  box.hidden = !message;
+  box.textContent = message;
+}
+
+// Mostra o dia da semana e desliga os horários de hoje que já passaram.
+function updateDay() {
+  const now = nowInBrazil();
+  fields.data.min = now.day;
+  fields.data.max = addDays(now.day, 365);
+
+  const day = fields.data.value;
+  const valid = day && !rules.data();
+  document.getElementById('dataHint').textContent = valid
+    ? longDate(day)
+    : 'Escolha uma data nos próximos 12 meses.';
+
+  let available = 0;
+  fields.horario.forEach(option => {
+    option.disabled = day === now.day && option.value <= now.time;
+    if (option.disabled) option.checked = false;
+    else available += 1;
+  });
+  document.getElementById('horarioHint').textContent = available === 0
+    ? 'Os horários de hoje já passaram. Escolha outro dia.'
+    : available < fields.horario.length ? 'Alguns horários de hoje já passaram.' : '';
+}
+
+function errorMessage(error) {
   if (error.code === '23505') return 'Você já tem um agendamento nesse dia e horário.';
   if (error.message?.includes('DATA_PASSADA')) return 'Esse dia e horário já passaram. Escolha outro.';
-  if (error.message?.includes('DATA_DISTANTE')) return 'Escolha uma data dentro dos próximos 12 meses.';
-  if (error.code === '23514') return 'Algum dado não é válido. Confira o telefone, o email e os outros campos.';
-  return 'Não foi possível agendar agora. Verifique sua internet e tente novamente.';
+  if (error.message?.includes('DATA_DISTANTE')) return 'Escolha uma data nos próximos 12 meses.';
+  if (error.code === '23514') return 'Algum dado não foi aceito. Confira o telefone, o e-mail e os outros campos.';
+  return 'O sistema está indisponível no momento. Tente de novo daqui a pouco.';
 }
 
-async function saveSchedule() {
-  const form = document.getElementById('scheduleForm');
-  const button = document.getElementById('scheduleButton');
-  showError('scheduleError', '');
-  if (!validateForm(form)) return;
-  if (!db) return showError('scheduleError', UNAVAILABLE);
+async function send(booking) {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/agendamentos`, {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_PUBLISHABLE_KEY,
+      'Content-Type': 'application/json',
+      Prefer: 'return=minimal'
+    },
+    body: JSON.stringify(booking),
+    signal: AbortSignal.timeout(20000)
+  });
+  return response.ok ? null : response.json().catch(() => ({}));
+}
 
-  const formData = new FormData(form);
-  const modalidade = formData.get('modalidade');
+function showSuccess(booking) {
+  const role = form.querySelector('[name="modalidade"]:checked').parentElement.querySelector('strong').textContent;
+  const summary = document.getElementById('summary');
+  summary.replaceChildren(...[
+    ['Dia', longDate(booking.data)],
+    ['Horário', booking.horario],
+    ['Participação', role],
+    ['Nome', booking.nome]
+  ].map(([term, value]) => {
+    const row = document.createElement('div');
+    row.append(document.createElement('dt'), document.createElement('dd'));
+    row.children[0].textContent = term;
+    row.children[1].textContent = value;
+    return row;
+  }));
+  form.hidden = true;
+  const success = document.getElementById('success');
+  success.hidden = false;
+  success.focus();
+  success.scrollIntoView({ block: 'center' });
+}
 
-  button.disabled = true;
+async function submit(event) {
+  event.preventDefault();
+  const button = document.getElementById('submitButton');
+  if (button.getAttribute('aria-disabled') === 'true') return;
+
+  showFormError('');
+  updateDay();
+  fields.telefone.value = formatPhone(fields.telefone.value);
+  if (!validateForm()) return;
+
+  const modalidade = fields.modalidade.value;
+  const booking = {
+    modalidade,
+    nome: fields.nome.value.trim(),
+    email: fields.email.value.trim(),
+    telefone: fields.telefone.value,
+    tipo_deficiencia: (modalidade === 'aluno' && fields.tipoDeficiencia.value) || null,
+    data: fields.data.value,
+    horario: fields.horario.value,
+    consentimento: true
+  };
+
+  button.setAttribute('aria-disabled', 'true');
+  button.textContent = 'Enviando…';
   try {
-    const { error } = await db.from('agendamentos').insert({
-      modalidade,
-      nome: formData.get('nome').trim(),
-      email: formData.get('email').trim(),
-      telefone: formData.get('telefone').trim(),
-      tipo_deficiencia: (modalidade === 'aluno' && formData.get('tipoDeficiencia')) || null,
-      data: formData.get('data'),
-      horario: formData.get('horario'),
-      consentimento: formData.has('consentimento')
-    });
-    if (error) {
-      console.error(error);
-      showError('scheduleError', scheduleErrorMessage(error));
-      return;
-    }
-    bootstrap.Modal.getInstance(document.getElementById('scheduleModal')).hide();
-    form.reset();
-    alert('Agendamento enviado com sucesso! Ele está pendente de confirmação.');
+    const error = await send(booking);
+    if (error) showFormError(errorMessage(error));
+    else showSuccess(booking);
+  } catch (error) {
+    console.error(error);
+    showFormError('Não conseguimos enviar. Verifique sua internet e tente de novo.');
   } finally {
-    button.disabled = false;
+    button.removeAttribute('aria-disabled');
+    button.textContent = 'Enviar agendamento';
   }
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-  if (localStorage.getItem('highContrast') === 'true') {
-    toggleHighContrast();
-  }
+function startAgain() {
+  form.reset();
+  document.getElementById('disabilityField').hidden = true;
+  document.getElementById('success').hidden = true;
+  form.hidden = false;
+  updateDay();
+  document.getElementById('agendar').focus();
+}
+
+form.addEventListener('submit', submit);
+document.getElementById('againButton').addEventListener('click', startAgain);
+fields.telefone.addEventListener('blur', () => {
+  fields.telefone.value = formatPhone(fields.telefone.value);
 });
+
+form.addEventListener('change', event => {
+  const { name } = event.target;
+  if (name === 'data') updateDay();
+  if (name === 'modalidade') {
+    document.getElementById('disabilityField').hidden = fields.modalidade.value !== 'aluno';
+  }
+  // Só corrige um aviso que já está na tela; não interrompe quem ainda está preenchendo.
+  if (rules[name] && document.getElementById(`${name}Error`).textContent) check(name);
+});
+
+updateDay();
