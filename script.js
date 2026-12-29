@@ -1,18 +1,3 @@
-// Dados mockados para simular um banco de dados
-let schedules = [];
-const mockUsers = {
-  'admin': 'admin',
-  'ADMIN': 'admin',
-  'Admin': 'admin'
-};
-
-// Instrutores mockados
-const instructors = [
-  { name: 'João Silva', specialty: 'Surf Iniciante' },
-  { name: 'Maria Santos', specialty: 'Surf Avançado' },
-  { name: 'Pedro Oliveira', specialty: 'Longboard' }
-];
-
 // Função para mostrar o modal de agendamento
 function showScheduleModal(type) {
   document.getElementById('modalidade').value = type;
@@ -25,33 +10,63 @@ function showScheduleModal(type) {
     disabilityField.style.display = 'none';
   }
   
-  const modal = new bootstrap.Modal(document.getElementById('scheduleModal'));
-  modal.show();
+  document.getElementById('data').min = todayInBrazil();
+  showError('scheduleError', '');
+  clearInvalidFields(document.getElementById('scheduleForm'));
+
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('scheduleModal')).show();
 }
 
 // Função para mostrar o modal de login
 function showLoginModal() {
-  const modal = new bootstrap.Modal(document.getElementById('loginModal'));
-  modal.show();
+  showError('loginError', '');
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('loginModal')).show();
 }
 
-// Melhorar a validação do login
-function login() {
-  const username = document.getElementById('username').value.trim();
+// Data de hoje no Brasil, no formato AAAA-MM-DD
+function todayInBrazil() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(new Date());
+}
+
+// Mostra o erro na tela; por ter role="alert", o leitor de tela também o anuncia.
+function showError(id, message) {
+  const box = document.getElementById(id);
+  box.textContent = message;
+  box.classList.toggle('d-none', !message);
+  if (message) box.scrollIntoView({ block: 'nearest' });
+}
+
+const UNAVAILABLE = 'O sistema está indisponível no momento. Tente novamente mais tarde.';
+
+async function login() {
+  const email = document.getElementById('loginEmail').value.trim();
   const password = document.getElementById('password').value;
+  const button = document.getElementById('loginButton');
 
-  if (!username || !password) {
-    alert('Por favor, preencha todos os campos!');
-    return;
-  }
+  if (!db) return showError('loginError', UNAVAILABLE);
+  if (!email || !password) return showError('loginError', 'Preencha o email e a senha.');
 
-  if (mockUsers[username.toLowerCase()] === password) {
-    localStorage.setItem('isLoggedIn', 'true');
-    localStorage.setItem('adminUser', username);
-    bootstrap.Modal.getInstance(document.getElementById('loginModal')).hide();
+  showError('loginError', '');
+  button.disabled = true;
+  try {
+    const { data, error } = await db.auth.signInWithPassword({ email, password });
+    if (error) {
+      showError('loginError', error.code === 'invalid_credentials' ? 'Email ou senha inválidos.' : UNAVAILABLE);
+      return;
+    }
+    if (!(await isAdmin(data.user.id))) {
+      await db.auth.signOut({ scope: 'local' });
+      showError('loginError', 'Esta conta não tem acesso administrativo.');
+      return;
+    }
     window.location.href = 'admin.html';
-  } else {
-    alert('Usuário ou senha inválidos!');
+  } catch (error) {
+    console.error(error);
+    showError('loginError', UNAVAILABLE);
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -114,53 +129,80 @@ document.addEventListener('keydown', function(e) {
   }
 });
 
-// Enhanced form validation with accessibility
+function clearInvalidFields(form) {
+  form.querySelectorAll('.is-invalid').forEach(field => {
+    field.classList.remove('is-invalid');
+    field.removeAttribute('aria-invalid');
+  });
+}
+
 function validateForm(form) {
-  const invalidElements = form.querySelectorAll(':invalid');
-  if (invalidElements.length > 0) {
-    const firstInvalid = invalidElements[0];
-    firstInvalid.focus();
-    const errorMessage = `Por favor, preencha o campo ${firstInvalid.getAttribute('aria-label') || firstInvalid.getAttribute('name')}`;
-    announceToScreenReader(errorMessage);
-    return false;
-  }
-  return true;
+  clearInvalidFields(form);
+  const invalidFields = [...form.querySelectorAll('input:invalid, select:invalid')];
+  if (invalidFields.length === 0) return true;
+
+  invalidFields.forEach(field => {
+    field.classList.add('is-invalid');
+    field.setAttribute('aria-invalid', 'true');
+  });
+
+  const first = invalidFields[0];
+  const label = first.labels[0].textContent.trim();
+  showError('scheduleError', first.type === 'checkbox'
+    ? 'Para agendar, é preciso marcar a autorização de uso dos dados.'
+    : first.validity.valueMissing
+      ? `Preencha o campo ${label}.`
+      : first.validity.rangeUnderflow
+        ? 'Escolha uma data a partir de hoje.'
+        : `Confira o campo ${label}: o valor informado não é válido.`);
+  first.focus();
+  return false;
 }
 
-// Adicionar validação de formulário
-function saveSchedule() {
+function scheduleErrorMessage(error) {
+  if (error.code === '23505') return 'Você já tem um agendamento nesse dia e horário.';
+  if (error.message?.includes('DATA_PASSADA')) return 'Esse dia e horário já passaram. Escolha outro.';
+  if (error.message?.includes('DATA_DISTANTE')) return 'Escolha uma data dentro dos próximos 12 meses.';
+  if (error.code === '23514') return 'Algum dado não é válido. Confira o telefone, o email e os outros campos.';
+  return 'Não foi possível agendar agora. Verifique sua internet e tente novamente.';
+}
+
+async function saveSchedule() {
   const form = document.getElementById('scheduleForm');
+  const button = document.getElementById('scheduleButton');
+  showError('scheduleError', '');
   if (!validateForm(form)) return;
-  
-  const formData = new FormData(form);
-  const schedule = {
-    id: Date.now(),
-    modalidade: formData.get('modalidade'),
-    nome: formData.get('nome'),
-    email: formData.get('email'),
-    telefone: formData.get('telefone'),
-    tipoDeficiencia: formData.get('modalidade') === 'aluno' ? formData.get('tipoDeficiencia') : '',
-    data: formData.get('data'),
-    horario: formData.get('horario'),
-    status: 'Pendente',
-    dataCriacao: new Date().toISOString()
-  };
+  if (!db) return showError('scheduleError', UNAVAILABLE);
 
-  schedules.push(schedule);
-  localStorage.setItem('schedules', JSON.stringify(schedules));
-  
-  alert('Agendamento realizado com sucesso!');
-  bootstrap.Modal.getInstance(document.getElementById('scheduleModal')).hide();
-  form.reset();
+  const formData = new FormData(form);
+  const modalidade = formData.get('modalidade');
+
+  button.disabled = true;
+  try {
+    const { error } = await db.from('agendamentos').insert({
+      modalidade,
+      nome: formData.get('nome').trim(),
+      email: formData.get('email').trim(),
+      telefone: formData.get('telefone').trim(),
+      tipo_deficiencia: (modalidade === 'aluno' && formData.get('tipoDeficiencia')) || null,
+      data: formData.get('data'),
+      horario: formData.get('horario'),
+      consentimento: formData.has('consentimento')
+    });
+    if (error) {
+      console.error(error);
+      showError('scheduleError', scheduleErrorMessage(error));
+      return;
+    }
+    bootstrap.Modal.getInstance(document.getElementById('scheduleModal')).hide();
+    form.reset();
+    alert('Agendamento enviado com sucesso! Ele está pendente de confirmação.');
+  } finally {
+    button.disabled = false;
+  }
 }
 
-// Carregar agendamentos do localStorage ao iniciar
 document.addEventListener('DOMContentLoaded', () => {
-  const savedSchedules = localStorage.getItem('schedules');
-  if (savedSchedules) {
-    schedules = JSON.parse(savedSchedules);
-  }
-  
   if (localStorage.getItem('highContrast') === 'true') {
     toggleHighContrast();
   }
