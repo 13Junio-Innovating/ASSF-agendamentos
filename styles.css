@@ -114,11 +114,11 @@ button { cursor: pointer; }
 .prefs button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .prefs button[aria-disabled="true"] { opacity: .55; cursor: default; }
 
-.hero { position: relative; margin-top: -2px; border-bottom: 2px solid var(--bg); overflow: hidden; background: var(--navy); color: var(--on-navy); }
+.hero { position: relative; margin-top: -2px; border-bottom: 2px solid var(--bg); overflow: hidden; background: var(--navy) padding-box; color: var(--on-navy); }
 .hero .wrap { position: relative; z-index: 1; padding-block: clamp(2.5rem, 6vw, 5rem) clamp(15rem, 27vw, 19rem); }
 .hero h1 { font-size: clamp(2.25rem, 1.4rem + 3.6vw, 4rem); font-weight: 750; letter-spacing: -.015em; }
 .hero p { max-width: 30em; margin-block: 1.1rem 1.75rem; font-size: 1.2rem; }
-.sea { position: absolute; inset: auto 0 -1px; width: 100%; height: min(100%, 30rem); }
+.sea { position: absolute; inset: auto 0 -4px; width: 100%; height: min(100%, 30rem); }
 @media (max-width: 48rem) { .scene { transform: translate(236px, 152px) scale(.55); } }
 .espuma { fill: none; stroke: #fff; stroke-width: 3; opacity: .75; }
 
