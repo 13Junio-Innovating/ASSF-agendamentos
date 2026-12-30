@@ -158,15 +158,17 @@ input[type="radio"], input[type="checkbox"] { flex: none; width: 1.4rem; height:
 .choice:has(:disabled) { opacity: .6; cursor: not-allowed; text-decoration: line-through; }
 .times .choice { min-height: 3.25rem; padding: .75rem .7rem; gap: .5rem; }
 .tick { display: flex; gap: .75rem; margin-top: .9rem; cursor: pointer; }
-.after { margin-bottom: 1.5rem; }
 .consent { display: flex; gap: .85rem; cursor: pointer; }
 form > .button { justify-self: start; }
 
-.success dl { margin-block: 1.75rem 2rem; border-top: 1.5px solid var(--soft); }
-.success dl div { display: flex; flex-wrap: wrap; gap: .25rem 1rem; padding-block: .85rem; border-bottom: 1.5px solid var(--soft); }
-.success dt { flex: 0 0 8rem; color: var(--muted); }
-.success dd { flex: 1 1 12rem; font-weight: 700; }
+.success { background: var(--ok-bg); border-bottom: 2px solid var(--ok-ink); }
+.success .wrap { padding-block: 1.75rem 2rem; }
+.success h2 { color: var(--ok-ink); }
+.success .lead { color: inherit; }
+.success dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), auto)); justify-content: start; gap: .9rem 2.5rem; margin-block: 1.25rem; }
+.success dd { font-weight: 700; }
 .success dd::first-letter { text-transform: uppercase; }
+.success .plain { margin-top: 1.25rem; }
 
 footer { background: var(--navy); color: var(--on-navy); }
 footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; padding-block: 2.25rem; }

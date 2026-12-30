@@ -187,11 +187,28 @@ function showSuccess(booking) {
     row.children[1].textContent = value;
     return row;
   }));
-  form.hidden = true;
+  clearForm();
   const success = document.getElementById('success');
   success.hidden = false;
-  success.focus();
-  success.scrollIntoView({ block: 'center' });
+  history.replaceState(null, '', location.pathname);
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  success.focus({ preventScroll: true });
+}
+
+// Volta o formulário ao estado inicial, sem dados nem avisos de erro.
+function clearForm() {
+  form.reset();
+  Object.keys(rules).forEach(name => {
+    document.getElementById(`${name}Error`).textContent = '';
+    document.getElementById(name)?.removeAttribute('aria-invalid');
+    document.getElementById(`${name}Group`)?.classList.remove('invalid');
+  });
+  showFormError('');
+  updateRole();
+  updateMinor();
+  fillDays();
+  updateTimes();
+  loadBlockedDays();
 }
 
 async function submit(event) {
@@ -238,20 +255,12 @@ async function submit(event) {
   }
 }
 
-function startAgain() {
-  form.reset();
-  updateRole();
-  updateMinor();
-  document.getElementById('success').hidden = true;
-  form.hidden = false;
-  fillDays();
-  updateTimes();
-  loadBlockedDays();
-  document.getElementById('agendar').focus();
-}
-
 form.addEventListener('submit', submit);
-document.getElementById('againButton').addEventListener('click', startAgain);
+document.getElementById('closeSuccess').addEventListener('click', () => {
+  document.getElementById('success').hidden = true;
+  document.getElementById('summary').replaceChildren();
+  document.getElementById('startLink').focus();
+});
 fields.telefone.addEventListener('blur', () => {
   fields.telefone.value = formatPhone(fields.telefone.value);
 });

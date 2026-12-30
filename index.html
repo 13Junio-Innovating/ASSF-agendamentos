@@ -36,11 +36,21 @@
   </header>
 
   <main>
+    <section class="success" id="success" tabindex="-1" aria-labelledby="successTitle" hidden>
+      <div class="wrap">
+        <h2 id="successTitle">Agendamento enviado</h2>
+        <p class="lead">Seu pedido está pendente. A equipe ainda vai confirmar.</p>
+        <dl id="summary"></dl>
+        <p>Dúvidas ou não vai conseguir ir? <a href="https://wa.me/5548998015395" target="_blank" rel="noopener noreferrer">Fale com a equipe no WhatsApp</a>.</p>
+        <button class="plain" type="button" id="closeSuccess">Fechar aviso</button>
+      </div>
+    </section>
+
     <section class="hero">
       <div class="wrap">
         <h1>Surf para todos.<br>Agende a sua aula.</h1>
         <p>Aulas gratuitas para pessoas com deficiência, com equipe voluntária. Quintas e sábados, das 8h às 12h, na Barra da Lagoa, em Florianópolis.</p>
-        <a class="button" href="#agendar">Agendar agora</a>
+        <a class="button" href="#agendar" id="startLink">Agendar agora</a>
       </div>
       <svg class="sea" viewBox="0 0 1440 520" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
         <g class="scene">
@@ -166,14 +176,6 @@
         <button class="button" type="submit" id="submitButton">Enviar agendamento</button>
         <noscript><p class="alert">Para agendar, ative o JavaScript no seu navegador.</p></noscript>
       </form>
-
-      <div id="success" class="success" tabindex="-1" aria-labelledby="successTitle" hidden>
-        <h2 id="successTitle">Agendamento enviado</h2>
-        <p class="lead">Seu pedido está pendente. A equipe ainda vai confirmar.</p>
-        <dl id="summary"></dl>
-        <p class="after">Dúvidas ou não vai conseguir ir? <a href="https://wa.me/5548998015395" target="_blank" rel="noopener noreferrer">Fale com a equipe no WhatsApp</a>.</p>
-        <button class="button" type="button" id="againButton">Fazer outro agendamento</button>
-      </div>
     </section>
   </main>
 
