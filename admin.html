@@ -59,6 +59,29 @@
       </div>
       <p class="counts" id="counts"></p>
 
+      <details class="blocks">
+        <summary>Dias sem aula <span id="blockCount"></span></summary>
+        <p>Bloqueie feriados, recessos ou dias de mar ruim. O site para de aceitar pedidos nessas datas.</p>
+        <form id="blockForm" novalidate>
+          <div class="field">
+            <label for="blockStart">Primeiro dia</label>
+            <input type="date" id="blockStart" required>
+          </div>
+          <div class="field">
+            <label for="blockEnd">Último dia (opcional)</label>
+            <input type="date" id="blockEnd">
+          </div>
+          <div class="field">
+            <label for="blockReason">Motivo (aparece no site)</label>
+            <input type="text" id="blockReason" maxlength="60" placeholder="Feriado, recesso, mar ruim">
+          </div>
+          <button class="button" type="submit" id="blockButton">Bloquear</button>
+        </form>
+        <p class="alert" id="blockError" role="alert" hidden></p>
+        <p id="blockStatus" role="status"></p>
+        <ul id="blockList"></ul>
+      </details>
+
       <div class="filters" role="search" aria-label="Filtrar agendamentos">
         <div class="field">
           <label for="filterPeriod">Período</label>

@@ -5,6 +5,7 @@ const ROLES = { aluno: 'Aluno', instrutor: 'Instrutor', berolas: 'Berola' };
 const STATUSES = ['Pendente', 'Confirmado', 'Cancelado'];
 const PAGE_SIZE = 1000;
 let schedules = [];
+let blocks = []; // dias sem aula, de hoje em diante
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -37,7 +38,11 @@ async function isAdmin(userId) {
 
 function openLogin(message = '') {
   schedules = [];
+  blocks = [];
   $('agenda').replaceChildren();
+  $('blockList').replaceChildren();
+  $('blockStatus').textContent = '';
+  showMessage('blockError', '');
   showView('loginView');
   showMessage('loginError', message);
 }
@@ -98,10 +103,17 @@ async function fetchSchedules() {
   }
 }
 
+async function fetchBlocks() {
+  const { data, error } = await db.from('bloqueios').select('data, motivo').gte('data', today()).order('data');
+  if (error) throw error;
+  return data;
+}
+
 async function loadSchedules() {
   $('refreshButton').disabled = true;
   try {
-    schedules = await fetchSchedules();
+    [schedules, blocks] = await Promise.all([fetchSchedules(), fetchBlocks()]);
+    renderBlocks();
     showMessage('panelError', '');
     render();
   } catch (error) {
@@ -144,6 +156,87 @@ function groupBy(list, key) {
   return groups;
 }
 
+// Dias sem aula
+function classDaysBetween(start, end) {
+  const days = [];
+  const date = new Date(`${start}T12:00:00Z`);
+  for (let day = start; day <= end; day = date.toISOString().slice(0, 10)) {
+    if (CLASS_DAYS.includes(date.getUTCDay())) days.push(day);
+    date.setUTCDate(date.getUTCDate() + 1);
+  }
+  return days;
+}
+
+function renderBlocks() {
+  $('blockCount').textContent = blocks.length ? `(${blocks.length})` : '';
+  if (blocks.length === 0) {
+    $('blockList').replaceChildren(el('li', { textContent: 'Nenhum dia bloqueado.' }));
+    return;
+  }
+  $('blockList').replaceChildren(...blocks.map(block => {
+    const button = el('button', { type: 'button', className: 'plain', textContent: 'Liberar' });
+    button.setAttribute('aria-label', `Liberar ${longDate(block.data)}`);
+    button.addEventListener('click', () => removeBlock(block, button));
+    return el('li', {},
+      el('span', {}, el('strong', { textContent: longDate(block.data) }), block.motivo ? ` ${block.motivo}` : ''),
+      button);
+  }));
+}
+
+async function addBlocks(event) {
+  event.preventDefault();
+  const start = $('blockStart').value;
+  const end = $('blockEnd').value || start;
+  const lastAllowed = new Date(Date.now() + 366 * 86400000).toISOString().slice(0, 10);
+  const days = start && end <= lastAllowed ? classDaysBetween(start, end) : [];
+
+  let problem = '';
+  if (!start || $('blockEnd').validity.badInput) problem = 'Escolha uma data válida.';
+  else if (start < today()) problem = 'O primeiro dia já passou. Escolha de hoje em diante.';
+  else if (end < start) problem = 'O último dia deve ser depois do primeiro.';
+  else if (end > lastAllowed) problem = 'Escolha datas dentro dos próximos 12 meses.';
+  else if (days.length === 0) problem = 'Não há quinta nem sábado nesse período, então não há o que bloquear.';
+  $('blockStatus').textContent = '';
+  showMessage('blockError', problem);
+  if (problem) return;
+
+  $('blockButton').disabled = true;
+  try {
+    const motivo = $('blockReason').value.trim() || null;
+    const { error } = await db.from('bloqueios')
+      .upsert(days.map(data => ({ data, motivo })), { onConflict: 'data', ignoreDuplicates: true });
+    if (error) throw error;
+    await loadSchedules();
+    $('blockForm').reset();
+
+    const affected = schedules.filter(s => days.includes(s.data) && s.status !== 'Cancelado').length;
+    $('blockStatus').textContent = `${plural(days.length, 'dia de aula bloqueado', 'dias de aula bloqueados')}.`
+      + (affected ? ` Atenção: já ${affected === 1 ? 'existe' : 'existem'} ${plural(affected, 'agendamento ativo', 'agendamentos ativos')} nesse período. Avise as pessoas e cancele na lista abaixo.` : '');
+  } catch (error) {
+    console.error(error);
+    showMessage('blockError', 'Não foi possível bloquear. Verifique sua internet e tente de novo.');
+  } finally {
+    $('blockButton').disabled = false;
+  }
+}
+
+async function removeBlock(block, button) {
+  button.disabled = true;
+  $('blockStatus').textContent = '';
+  const { data, error } = await db.from('bloqueios').delete().eq('data', block.data).select('data');
+  if (error || data.length === 0) {
+    button.disabled = false;
+    showMessage('blockError', 'Não foi possível liberar. Toque em Atualizar e tente de novo.');
+    return;
+  }
+  showMessage('blockError', '');
+  blocks = blocks.filter(b => b !== block);
+  renderBlocks();
+  render();
+  $('blockStatus').textContent = `Liberado: ${longDate(block.data)}. O site voltou a aceitar pedidos para esse dia.`;
+  $('blockStart').focus();
+}
+
 // Tela
 function render() {
   const now = today();
@@ -174,6 +267,7 @@ function render() {
     const slots = groupBy(list, 'horario');
     return el('section', { className: 'day' },
       el('h2', { textContent: longDate(day) }),
+      ...(blocks.some(b => b.data === day) ? [el('p', { className: 'noclass', textContent: 'Sem aula neste dia. Avise quem já agendou.' })] : []),
       ...[...slots].map(([time, people]) => el('div', { className: 'slot' },
         el('h3', {}, time, el('span', {
           textContent: plural(people.filter(p => p.status !== 'Cancelado').length, 'pessoa', 'pessoas')
@@ -290,6 +384,7 @@ $('loginForm').addEventListener('submit', login);
 $('showPassword').addEventListener('change', event => {
   $('password').type = event.target.checked ? 'text' : 'password';
 });
+$('blockForm').addEventListener('submit', addBlocks);
 $('refreshButton').addEventListener('click', loadSchedules);
 $('exportButton').addEventListener('click', exportCsv);
 $('logoutButton').addEventListener('click', () => db.auth.signOut({ scope: 'local' }));

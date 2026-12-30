@@ -1,7 +1,7 @@
 const form = document.getElementById('scheduleForm');
 const fields = form.elements;
-const CLASS_DAYS = [4, 6]; // quinta e sábado
 const WEEKS_AHEAD = 12;
+let blockedDays = new Map(); // dia sem aula -> motivo
 
 // Dia (AAAA-MM-DD) e hora (HH:MM) atuais no Brasil, onde quer que a pessoa esteja.
 function nowInBrazil() {
@@ -74,6 +74,21 @@ function showFormError(message) {
   box.textContent = message;
 }
 
+// Se a consulta falhar, o formulário continua funcionando: o banco recusa os dias sem aula.
+async function loadBlockedDays() {
+  try {
+    const response = await fetch(
+      `${SUPABASE_URL}/rest/v1/bloqueios?select=data,motivo&data=gte.${nowInBrazil().day}`,
+      { headers: { apikey: SUPABASE_PUBLISHABLE_KEY }, signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    blockedDays = new Map((await response.json()).map(({ data, motivo }) => [data, motivo]));
+    fillDays();
+    updateTimes();
+  } catch (error) {
+    console.error(error);
+  }
+}
+
 // Lista os próximos dias de aula, separados por mês. Hoje só entra se ainda houver horário.
 function fillDays() {
   const now = nowInBrazil();
@@ -92,10 +107,16 @@ function fillDays() {
       group.label = month[0].toUpperCase() + month.slice(1);
       months.set(month, group);
     }
-    months.get(month).append(new Option(formatDay(day, { weekday: 'long', day: 'numeric', month: 'long' }), day));
+    const option = new Option(formatDay(day, { weekday: 'long', day: 'numeric', month: 'long' }), day);
+    if (blockedDays.has(day)) {
+      const reason = blockedDays.get(day);
+      option.disabled = true;
+      option.text += reason ? ` (sem aula: ${reason})` : ' (sem aula)';
+    }
+    months.get(month).append(option);
   }
   fields.data.replaceChildren(fields.data.options[0], ...months.values());
-  fields.data.value = chosen;
+  fields.data.value = blockedDays.has(chosen) ? '' : chosen;
   if (fields.data.selectedIndex < 0) fields.data.value = '';
 }
 
@@ -130,6 +151,7 @@ function updateRole() {
 function errorMessage(error) {
   if (error.code === '23505') return 'Você já tem um agendamento nesse dia e horário.';
   if (error.message?.includes('DATA_PASSADA')) return 'Esse dia e horário já passaram. Escolha outro.';
+  if (error.message?.includes('DIA_SEM_AULA')) return 'Não vai haver aula nesse dia. Escolha outro.';
   if (error.message?.includes('DIA_OU_HORARIO_INVALIDO')) return 'Não há aula nesse dia ou horário. Recarregue a página e escolha outro.';
   if (error.code === '23514') return 'Algum dado não foi aceito. Confira o telefone, o e-mail e os outros campos.';
   return 'O sistema está indisponível no momento. Tente de novo daqui a pouco.';
@@ -201,8 +223,12 @@ async function submit(event) {
   button.textContent = 'Enviando…';
   try {
     const error = await send(booking);
-    if (error) showFormError(errorMessage(error));
-    else showSuccess(booking);
+    if (error) {
+      if (error.message?.includes('DIA_SEM_AULA')) await loadBlockedDays();
+      showFormError(errorMessage(error));
+    } else {
+      showSuccess(booking);
+    }
   } catch (error) {
     console.error(error);
     showFormError('Não conseguimos enviar. Verifique sua internet e tente de novo.');
@@ -220,6 +246,7 @@ function startAgain() {
   form.hidden = false;
   fillDays();
   updateTimes();
+  loadBlockedDays();
   document.getElementById('agendar').focus();
 }
 
@@ -242,3 +269,4 @@ fillDays();
 updateTimes();
 updateRole();
 updateMinor();
+loadBlockedDays();
