@@ -353,29 +353,39 @@ async function deleteSchedule(schedule, button) {
   $('panelTitle').focus();
 }
 
-// Planilha: CSV com ponto e vírgula, que o Excel em português abre direto em colunas.
-function csvCell(value) {
-  let text = String(value);
-  // O apóstrofo impede que o Excel execute como fórmula algo digitado no formulário.
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-  return `"${text.replaceAll('"', '""')}"`;
-}
+// Planilha do Excel com o que está na tela, respeitando os filtros.
+const SHEET_COLUMNS = [
+  { title: 'Dia', width: 17, type: 'date', center: true },
+  { title: 'Horário', width: 10, type: 'time', center: true },
+  { title: 'Nome', width: 34 },
+  { title: 'Participação', width: 14, center: true },
+  { title: 'Situação', width: 14, type: 'status' },
+  { title: 'Telefone', width: 21, center: true },
+  { title: 'E-mail', width: 40 },
+  { title: 'Tipo de deficiência', width: 18, center: true },
+  { title: 'Menor de idade', width: 11, center: true },
+  { title: 'Responsável', width: 30 },
+  { title: 'Enviado em', width: 18, type: 'datetime', center: true }
+];
 
-function exportCsv() {
-  const rows = [
-    ['Dia', 'Horário', 'Nome', 'Participação', 'Tipo de deficiência', 'Menor de idade', 'Responsável', 'Telefone', 'E-mail', 'Situação', 'Enviado em'],
-    ...visibleSchedules().map(s => [
-      shortDate(s.data), s.horario, s.nome, ROLES[s.modalidade], s.tipo_deficiencia || '',
-      s.menor ? 'Sim' : 'Não', s.responsavel || '',
-      s.telefone.replace(/^\+/, ''), s.email, s.status,
-      new Date(s.criado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }).replace(',', '')
+function exportSheet() {
+  // "sv-SE" devolve AAAA-MM-DD HH:MM, o formato que createXlsx espera.
+  const localTime = date => date.toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' }).slice(0, 16);
+  const visible = visibleSchedules();
+  const [day, time] = localTime(new Date()).split(' ');
+
+  const file = createXlsx({
+    sheet: 'Agendamentos',
+    title: 'Agendamentos | Associação Surf sem Fronteiras',
+    subtitle: `${plural(visible.length, 'agendamento', 'agendamentos')}. Planilha gerada em ${shortDate(day)} às ${time}.`,
+    columns: SHEET_COLUMNS,
+    groupBy: 0,
+    rows: visible.map(s => [
+      s.data, s.horario, s.nome, ROLES[s.modalidade], s.status, s.telefone, s.email,
+      s.tipo_deficiencia || '', s.menor ? 'Sim' : 'Não', s.responsavel || '', localTime(new Date(s.criado_em))
     ])
-  ];
-  const csv = `\uFEFF${rows.map(row => row.map(csvCell).join(';')).join('\r\n')}\r\n`;
-  const link = el('a', {
-    href: URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })),
-    download: `agendamentos-${today()}.csv`
   });
+  const link = el('a', { href: URL.createObjectURL(file), download: `agendamentos-${day}.xlsx` });
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
@@ -386,7 +396,7 @@ $('showPassword').addEventListener('change', event => {
 });
 $('blockForm').addEventListener('submit', addBlocks);
 $('refreshButton').addEventListener('click', loadSchedules);
-$('exportButton').addEventListener('click', exportCsv);
+$('exportButton').addEventListener('click', exportSheet);
 $('logoutButton').addEventListener('click', () => db.auth.signOut({ scope: 'local' }));
 ['filterPeriod', 'filterDate', 'filterRole', 'filterStatus', 'filterText'].forEach(id =>
   $(id).addEventListener('input', render));
