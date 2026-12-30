@@ -1,6 +1,7 @@
 const form = document.getElementById('scheduleForm');
 const fields = form.elements;
-const DATA_LONGA = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
+const CLASS_DAYS = [4, 6]; // quinta e sábado
+const WEEKS_AHEAD = 12;
 
 // Dia (AAAA-MM-DD) e hora (HH:MM) atuais no Brasil, onde quer que a pessoa esteja.
 function nowInBrazil() {
@@ -14,8 +15,8 @@ function addDays(day, amount) {
   return date.toISOString().slice(0, 10);
 }
 
-function longDate(day) {
-  return new Date(`${day}T12:00:00Z`).toLocaleDateString('pt-BR', { ...DATA_LONGA, timeZone: 'UTC' });
+function formatDay(day, options) {
+  return new Date(`${day}T12:00:00Z`).toLocaleDateString('pt-BR', { ...options, timeZone: 'UTC' });
 }
 
 function formatPhone(value) {
@@ -27,22 +28,17 @@ function formatPhone(value) {
 // Validação: cada função devolve a mensagem de erro, ou vazio quando está tudo certo.
 const rules = {
   modalidade: () => fields.modalidade.value ? '' : 'Escolha como você vai participar.',
-  data: () => {
-    const { validity } = fields.data;
-    if (validity.badInput) return 'Essa data não existe. Confira o dia, o mês e o ano.';
-    if (validity.valueMissing) return 'Escolha o dia.';
-    if (validity.rangeUnderflow) return 'Esse dia já passou. Escolha outro.';
-    if (validity.rangeOverflow) return 'Escolha uma data nos próximos 12 meses.';
-    return '';
-  },
+  data: () => fields.data.value ? '' : 'Escolha o dia.',
   horario: () => fields.horario.value ? '' : 'Escolha um horário.',
-  nome: () => fields.nome.value.trim().length >= 2 ? '' : 'Escreva seu nome completo.',
+  nome: () => fields.nome.value.trim().length >= 2 ? '' : 'Escreva o nome completo.',
+  responsavel: () => !fields.menor.checked || fields.responsavel.value.trim().length >= 2
+    ? '' : 'Escreva o nome completo do responsável legal.',
   telefone: () => {
     const value = fields.telefone.value.trim();
     if (!value) return 'Escreva seu telefone com DDD.';
     const digits = value.replace(/\D/g, '').length;
     return digits >= 10 && digits <= 15 && /^[0-9+() .-]{8,25}$/.test(value)
-      ? '' : 'Confira o telefone. Escreva o DDD e o número, como (13) 99999-9999.';
+      ? '' : 'Confira o telefone. Escreva o DDD e o número, como (48) 99999-9999.';
   },
   email: () => {
     const value = fields.email.value.trim();
@@ -78,33 +74,63 @@ function showFormError(message) {
   box.textContent = message;
 }
 
-// Mostra o dia da semana e desliga os horários de hoje que já passaram.
-function updateDay() {
+// Lista os próximos dias de aula, separados por mês. Hoje só entra se ainda houver horário.
+function fillDays() {
   const now = nowInBrazil();
-  fields.data.min = now.day;
-  fields.data.max = addDays(now.day, 365);
+  const lastTime = [...fields.horario].at(-1).value;
+  const chosen = fields.data.value;
+  const months = new Map();
 
-  const day = fields.data.value;
-  const valid = day && !rules.data();
-  document.getElementById('dataHint').textContent = valid
-    ? longDate(day)
-    : 'Escolha uma data nos próximos 12 meses.';
+  for (let offset = 0; offset < WEEKS_AHEAD * 7; offset += 1) {
+    const day = addDays(now.day, offset);
+    const isClassDay = CLASS_DAYS.includes(new Date(`${day}T12:00:00Z`).getUTCDay());
+    if (!isClassDay || (offset === 0 && now.time >= lastTime)) continue;
 
-  let available = 0;
+    const month = formatDay(day, { month: 'long', year: 'numeric' });
+    if (!months.has(month)) {
+      const group = document.createElement('optgroup');
+      group.label = month[0].toUpperCase() + month.slice(1);
+      months.set(month, group);
+    }
+    months.get(month).append(new Option(formatDay(day, { weekday: 'long', day: 'numeric', month: 'long' }), day));
+  }
+  fields.data.replaceChildren(fields.data.options[0], ...months.values());
+  fields.data.value = chosen;
+  if (fields.data.selectedIndex < 0) fields.data.value = '';
+}
+
+// Desliga os horários de hoje que já passaram.
+function updateTimes() {
+  const now = nowInBrazil();
+  let past = 0;
   fields.horario.forEach(option => {
-    option.disabled = day === now.day && option.value <= now.time;
-    if (option.disabled) option.checked = false;
-    else available += 1;
+    option.disabled = fields.data.value === now.day && option.value <= now.time;
+    if (!option.disabled) return;
+    option.checked = false;
+    past += 1;
   });
-  document.getElementById('horarioHint').textContent = available === 0
-    ? 'Os horários de hoje já passaram. Escolha outro dia.'
-    : available < fields.horario.length ? 'Alguns horários de hoje já passaram.' : '';
+  document.getElementById('horarioHint').textContent = past
+    ? 'Alguns horários de hoje já passaram.' : '';
+}
+
+function updateMinor() {
+  const minor = fields.menor.checked;
+  document.getElementById('responsavelField').hidden = !minor;
+  document.getElementById('consentLead').textContent = minor
+    ? 'Sou responsável legal por quem vai participar, autorizo a participação na aula e autorizo a Associação Surf sem Fronteiras a usar os dados deste formulário'
+    : 'Autorizo a Associação Surf sem Fronteiras a usar os meus dados';
+  // O texto mudou: a autorização precisa ser dada de novo.
+  fields.consentimento.checked = false;
+}
+
+function updateRole() {
+  document.getElementById('disabilityField').hidden = fields.modalidade.value !== 'aluno';
 }
 
 function errorMessage(error) {
   if (error.code === '23505') return 'Você já tem um agendamento nesse dia e horário.';
   if (error.message?.includes('DATA_PASSADA')) return 'Esse dia e horário já passaram. Escolha outro.';
-  if (error.message?.includes('DATA_DISTANTE')) return 'Escolha uma data nos próximos 12 meses.';
+  if (error.message?.includes('DIA_OU_HORARIO_INVALIDO')) return 'Não há aula nesse dia ou horário. Recarregue a página e escolha outro.';
   if (error.code === '23514') return 'Algum dado não foi aceito. Confira o telefone, o e-mail e os outros campos.';
   return 'O sistema está indisponível no momento. Tente de novo daqui a pouco.';
 }
@@ -127,10 +153,11 @@ function showSuccess(booking) {
   const role = form.querySelector('[name="modalidade"]:checked').parentElement.querySelector('strong').textContent;
   const summary = document.getElementById('summary');
   summary.replaceChildren(...[
-    ['Dia', longDate(booking.data)],
+    ['Dia', formatDay(booking.data, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })],
     ['Horário', booking.horario],
     ['Participação', role],
-    ['Nome', booking.nome]
+    ['Nome', booking.nome],
+    ...(booking.menor ? [['Responsável', booking.responsavel]] : [])
   ].map(([term, value]) => {
     const row = document.createElement('div');
     row.append(document.createElement('dt'), document.createElement('dd'));
@@ -151,7 +178,8 @@ async function submit(event) {
   if (button.getAttribute('aria-disabled') === 'true') return;
 
   showFormError('');
-  updateDay();
+  fillDays();
+  updateTimes();
   fields.telefone.value = formatPhone(fields.telefone.value);
   if (!validateForm()) return;
 
@@ -159,6 +187,8 @@ async function submit(event) {
   const booking = {
     modalidade,
     nome: fields.nome.value.trim(),
+    menor: fields.menor.checked,
+    responsavel: fields.menor.checked ? fields.responsavel.value.trim() : null,
     email: fields.email.value.trim(),
     telefone: fields.telefone.value,
     tipo_deficiencia: (modalidade === 'aluno' && fields.tipoDeficiencia.value) || null,
@@ -184,10 +214,12 @@ async function submit(event) {
 
 function startAgain() {
   form.reset();
-  document.getElementById('disabilityField').hidden = true;
+  updateRole();
+  updateMinor();
   document.getElementById('success').hidden = true;
   form.hidden = false;
-  updateDay();
+  fillDays();
+  updateTimes();
   document.getElementById('agendar').focus();
 }
 
@@ -199,12 +231,14 @@ fields.telefone.addEventListener('blur', () => {
 
 form.addEventListener('change', event => {
   const { name } = event.target;
-  if (name === 'data') updateDay();
-  if (name === 'modalidade') {
-    document.getElementById('disabilityField').hidden = fields.modalidade.value !== 'aluno';
-  }
+  if (name === 'data') updateTimes();
+  if (name === 'modalidade') updateRole();
+  if (name === 'menor') updateMinor();
   // Só corrige um aviso que já está na tela; não interrompe quem ainda está preenchendo.
   if (rules[name] && document.getElementById(`${name}Error`).textContent) check(name);
 });
 
-updateDay();
+fillDays();
+updateTimes();
+updateRole();
+updateMinor();

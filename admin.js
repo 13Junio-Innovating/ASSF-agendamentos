@@ -134,7 +134,7 @@ function visibleSchedules() {
     (day ? s.data === day : inPeriod(s))
     && (!role || s.modalidade === role)
     && (!status || s.status === status)
-    && (!text || simplify(`${s.nome} ${s.email}`).includes(text)
+    && (!text || simplify(`${s.nome} ${s.responsavel || ''} ${s.email}`).includes(text)
       || (digits && s.telefone.replace(/\D/g, '').includes(digits))));
 }
 
@@ -188,7 +188,7 @@ function whatsappLink(phone) {
 }
 
 function createPerson(schedule) {
-  const { nome, email, telefone, modalidade, tipo_deficiencia: deficiencia, status } = schedule;
+  const { nome, email, telefone, modalidade, tipo_deficiencia: deficiencia, menor, responsavel, status } = schedule;
 
   const select = el('select', {}, ...STATUSES.map(option => el('option', { textContent: option })));
   select.value = status;
@@ -204,7 +204,8 @@ function createPerson(schedule) {
   return el('li', { className: status === 'Cancelado' ? 'person off' : 'person' },
     el('div', { className: 'who' },
       el('strong', { textContent: nome }),
-      ROLES[modalidade] + (deficiencia ? `, deficiência: ${deficiencia.toLowerCase()}` : '')),
+      ROLES[modalidade] + (deficiencia ? `, deficiência: ${deficiencia.toLowerCase()}` : ''),
+      ...(menor ? [el('span', { className: 'minor', textContent: `Menor de idade. Responsável: ${responsavel}` })] : [])),
     el('div', { className: 'contact' },
       el('a', { href: whatsappLink(telefone), target: '_blank', rel: 'noopener noreferrer', textContent: `WhatsApp ${telefone}` }),
       el('a', { href: `mailto:${encodeURIComponent(email)}`, textContent: email })),
@@ -268,9 +269,10 @@ function csvCell(value) {
 
 function exportCsv() {
   const rows = [
-    ['Dia', 'Horário', 'Nome', 'Participação', 'Tipo de deficiência', 'Telefone', 'E-mail', 'Situação', 'Enviado em'],
+    ['Dia', 'Horário', 'Nome', 'Participação', 'Tipo de deficiência', 'Menor de idade', 'Responsável', 'Telefone', 'E-mail', 'Situação', 'Enviado em'],
     ...visibleSchedules().map(s => [
       shortDate(s.data), s.horario, s.nome, ROLES[s.modalidade], s.tipo_deficiencia || '',
+      s.menor ? 'Sim' : 'Não', s.responsavel || '',
       s.telefone.replace(/^\+/, ''), s.email, s.status,
       new Date(s.criado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }).replace(',', '')
     ])

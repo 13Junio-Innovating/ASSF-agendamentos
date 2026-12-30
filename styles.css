@@ -129,7 +129,7 @@ h2 { font-size: clamp(1.75rem, 1.4rem + 1.4vw, 2.4rem); }
 form { display: grid; gap: 2rem; }
 .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 2rem; align-items: start; }
 
-.field > label:not(.consent, .show), legend { display: block; margin-bottom: .5rem; padding: 0; font-size: 1.125rem; font-weight: 700; }
+.field > label:not(.consent, .show, .tick), legend { display: block; margin-bottom: .5rem; padding: 0; font-size: 1.125rem; font-weight: 700; }
 input:not([type="radio"], [type="checkbox"]), select {
   width: 100%;
   min-height: 3.25rem;
@@ -157,6 +157,8 @@ input[type="radio"], input[type="checkbox"] { flex: none; width: 1.4rem; height:
 .choice :focus-visible { outline: none; }
 .choice:has(:disabled) { opacity: .6; cursor: not-allowed; text-decoration: line-through; }
 .times .choice { min-height: 3.25rem; padding: .75rem .7rem; gap: .5rem; }
+.tick { display: flex; gap: .75rem; margin-top: .9rem; cursor: pointer; }
+.after { margin-bottom: 1.5rem; }
 .consent { display: flex; gap: .85rem; cursor: pointer; }
 form > .button { justify-self: start; }
 
@@ -168,7 +170,7 @@ form > .button { justify-self: start; }
 
 footer { background: var(--navy); color: var(--on-navy); }
 footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; padding-block: 2.25rem; }
-footer a { color: inherit; padding-block: .6rem; }
+footer a { display: inline-block; color: inherit; padding-block: .5rem; }
 
 /* Painel administrativo */
 .login { max-width: 27rem; padding-block: clamp(2.5rem, 8vw, 6rem); }
@@ -195,6 +197,7 @@ footer a { color: inherit; padding-block: .6rem; }
 .person + .person { border-top: 1px solid var(--soft); }
 .person strong { display: block; font-size: 1.1rem; }
 .person.off strong { text-decoration: line-through; }
+.minor { display: block; font-weight: 700; }
 .contact a { display: inline-block; margin-right: 1rem; padding-block: .3rem; }
 .person select { width: auto; min-height: 2.75rem; padding: .35rem .7rem; font-weight: 700; }
 [data-status="Pendente"] { background: var(--wait-bg) !important; color: var(--wait-ink) !important; }

@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Agendar sessão | Surf sem Fronteiras</title>
-  <meta name="description" content="Agende sua sessão de surf com a Associação Surf sem Fronteiras. Surf para todos.">
+  <title>Agendar aula | Surf sem Fronteiras</title>
+  <meta name="description" content="Aulas de surf gratuitas para pessoas com deficiência na Barra da Lagoa, em Florianópolis. Agende sua aula com a Associação Surf sem Fronteiras.">
   <meta name="theme-color" content="#092150">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="pt_BR">
-  <meta property="og:title" content="Agende sua sessão de surf">
-  <meta property="og:description" content="Associação Surf sem Fronteiras. Surf para todos.">
+  <meta property="og:title" content="Agende sua aula de surf">
+  <meta property="og:description" content="Aulas gratuitas para pessoas com deficiência na Barra da Lagoa, em Florianópolis.">
   <meta property="og:url" content="https://assf-agendamentos.vercel.app/">
   <meta property="og:image" content="https://assf-agendamentos.vercel.app/img/compartilhar.jpg">
   <link rel="canonical" href="https://assf-agendamentos.vercel.app/">
@@ -38,8 +38,8 @@
   <main>
     <section class="hero">
       <div class="wrap">
-        <h1>Surf para todos.<br>Agende a sua sessão.</h1>
-        <p>Escolha como vai participar, o dia e o horário. A equipe da associação confirma o seu pedido.</p>
+        <h1>Surf para todos.<br>Agende a sua aula.</h1>
+        <p>Aulas gratuitas para pessoas com deficiência, com equipe voluntária. Quintas e sábados, das 8h às 12h, na Barra da Lagoa, em Florianópolis.</p>
         <a class="button" href="#agendar">Agendar agora</a>
       </div>
       <svg class="sea" viewBox="0 0 1440 520" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
@@ -74,7 +74,7 @@
           <div class="choices roles">
             <label class="choice">
               <input type="radio" name="modalidade" value="aluno" required>
-              <span><strong>Aluno</strong> Quero participar da sessão como aluno</span>
+              <span><strong>Aluno</strong> Quero fazer aula de surf</span>
             </label>
             <label class="choice">
               <input type="radio" name="modalidade" value="instrutor">
@@ -91,16 +91,20 @@
         <div class="columns">
           <div class="field">
             <label for="data">Dia</label>
-            <input type="date" id="data" name="data" required aria-describedby="dataHint dataError">
-            <p class="hint" id="dataHint" aria-live="polite">Escolha uma data nos próximos 12 meses.</p>
+            <select id="data" name="data" required aria-describedby="dataHint dataError">
+              <option value="">Escolha o dia</option>
+            </select>
+            <p class="hint" id="dataHint">As aulas são às quintas e aos sábados.</p>
             <p class="error" id="dataError"></p>
           </div>
           <fieldset id="horarioGroup" aria-describedby="horarioHint horarioError">
             <legend>Horário</legend>
             <div class="choices times">
               <label class="choice"><input type="radio" name="horario" value="08:30" required><span><strong>08:30</strong></span></label>
-              <label class="choice"><input type="radio" name="horario" value="09:30"><span><strong>09:30</strong></span></label>
+              <label class="choice"><input type="radio" name="horario" value="09:10"><span><strong>09:10</strong></span></label>
+              <label class="choice"><input type="radio" name="horario" value="09:50"><span><strong>09:50</strong></span></label>
               <label class="choice"><input type="radio" name="horario" value="10:30"><span><strong>10:30</strong></span></label>
+              <label class="choice"><input type="radio" name="horario" value="11:10"><span><strong>11:10</strong></span></label>
             </div>
             <p class="hint" id="horarioHint" aria-live="polite"></p>
             <p class="error" id="horarioError"></p>
@@ -108,15 +112,22 @@
         </div>
 
         <div class="field">
-          <label for="nome">Nome completo</label>
+          <label for="nome">Nome completo de quem vai participar</label>
           <input type="text" id="nome" name="nome" minlength="2" maxlength="120" autocomplete="name" required aria-describedby="nomeError">
           <p class="error" id="nomeError"></p>
+          <label class="tick"><input type="checkbox" id="menor" name="menor"> <span>Quem vai participar tem menos de 18 anos</span></label>
+        </div>
+        <div class="field" id="responsavelField" hidden>
+          <label for="responsavel">Nome completo do responsável legal</label>
+          <input type="text" id="responsavel" name="responsavel" maxlength="120" autocomplete="off" aria-describedby="responsavelHint responsavelError">
+          <p class="hint" id="responsavelHint">O responsável deve preencher este formulário, com o próprio telefone e e-mail.</p>
+          <p class="error" id="responsavelError"></p>
         </div>
         <div class="columns">
           <div class="field">
             <label for="telefone">Telefone com DDD</label>
             <input type="tel" id="telefone" name="telefone" maxlength="25" autocomplete="tel-national" inputmode="tel" required aria-describedby="telefoneHint telefoneError">
-            <p class="hint" id="telefoneHint">Exemplo: (13) 99999-9999</p>
+            <p class="hint" id="telefoneHint">Exemplo: (48) 99999-9999</p>
             <p class="error" id="telefoneError"></p>
           </div>
           <div class="field">
@@ -138,15 +149,15 @@
             <option>Múltipla</option>
             <option>Outra</option>
           </select>
-          <p class="hint" id="tipoHint">Ajuda a equipe a preparar a sua sessão. Só a equipe vê esta informação.</p>
+          <p class="hint" id="tipoHint">Ajuda a equipe a preparar a aula. Só a equipe vê esta informação.</p>
         </div>
 
         <div class="field">
           <label class="consent">
             <input type="checkbox" id="consentimento" name="consentimento" required aria-describedby="consentimentoError">
-            <span>Autorizo a Associação Surf sem Fronteiras a usar os dados deste formulário, inclusive o tipo de
-            deficiência, se informado, somente para organizar meu agendamento. Posso pedir a exclusão dos dados
-            a qualquer momento.</span>
+            <span><span id="consentLead">Autorizo a Associação Surf sem Fronteiras a usar os meus dados</span>,
+            inclusive o tipo de deficiência, se informado, somente para organizar o agendamento. Posso pedir a
+            exclusão dos dados a qualquer momento pelo WhatsApp (48) 99801-5395.</span>
           </label>
           <p class="error" id="consentimentoError"></p>
         </div>
@@ -160,6 +171,7 @@
         <h2 id="successTitle">Agendamento enviado</h2>
         <p class="lead">Seu pedido está pendente. A equipe ainda vai confirmar.</p>
         <dl id="summary"></dl>
+        <p class="after">Dúvidas ou não vai conseguir ir? <a href="https://wa.me/5548998015395" target="_blank" rel="noopener noreferrer">Fale com a equipe no WhatsApp</a>.</p>
         <button class="button" type="button" id="againButton">Fazer outro agendamento</button>
       </div>
     </section>
@@ -167,8 +179,12 @@
 
   <footer>
     <div class="wrap">
-      <p><strong>Associação Surf sem Fronteiras</strong><br>Surf para todos.</p>
-      <a href="admin.html">Área administrativa</a>
+      <p><strong>Associação Surf sem Fronteiras</strong><br>Barra da Lagoa, Florianópolis<br>Quintas e sábados, das 8h às 12h</p>
+      <ul>
+        <li><a href="https://wa.me/5548998015395" target="_blank" rel="noopener noreferrer">WhatsApp (48) 99801-5395</a></li>
+        <li><a href="https://www.instagram.com/asurfsemfronteiras/" target="_blank" rel="noopener noreferrer">Instagram @asurfsemfronteiras</a></li>
+        <li><a href="admin.html">Área administrativa</a></li>
+      </ul>
     </div>
   </footer>
 
